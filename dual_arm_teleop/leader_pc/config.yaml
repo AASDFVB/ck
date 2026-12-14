@@ -28,7 +28,7 @@ gravity_axis_scale: [0.0, 1.2, 3.5, 3.1, 3.5, 0.0, 0.0]  # 各轴独立缩放（
 gravity_urdf_path: /home/ubuntu-24-04/ck/V3.2_4310_URDF/V3.2_4310_URDF/urdf/V3.2_4310_URDF.urdf
 leader_urdf_sign: [1, 1, 1, 1, 1, 1, 1]  # 位置映射：RViz 同向（★实测）
 leader_tau_sign: [1, 1, 1, 1, 1, 1, 1]  # 力矩输出符号（独立，实测确定）
-leader_q_offset: [-0.0834, -0.0257, -0.0612, -0.2302, 0.0639, 0.7891, 0.4900]
+leader_q_offset: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
                                           # 电机零位 vs URDF 零位（URDF 轴翻转后取反）
 
 # 主臂关节限位（zhubi_urdf，rad）
