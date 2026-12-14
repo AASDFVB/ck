@@ -12,8 +12,6 @@ typedef struct {
 } can_ring_t;
 
 static can_ring_t g_can1, g_can2;
-static uint16_t g_rx_cnt[2];   /* 收到的帧数（饱和） */
-static uint16_t g_tx_drop[2];  /* 邮箱等待超时丢弃数 */
 
 static void ring_push(can_ring_t *r, const can_frame_t *f)
 {
@@ -93,11 +91,7 @@ void bsp_can_send(uint8_t bus, uint32_t can_id, const uint8_t data[8])
             mbox = 2;
             break;
         }
-        if (++spin > 200000u) { /* ~1ms 仍无空闲邮箱（总线异常），丢弃 */
-            uint8_t idx = (can == CAN2) ? 1U : 0U;
-            if (g_tx_drop[idx] < 0xFFFFu) g_tx_drop[idx]++;
-            return;
-        }
+        if (++spin > 200000u) return; /* ~1ms 仍无空闲邮箱（总线异常），丢弃 */
     }
 
     can->sTxMailBox[mbox].TDTR = 8U;
@@ -129,32 +123,12 @@ static void rx0_isr(CAN_TypeDef *can, can_ring_t *r)
         f.data[6] = (uint8_t)((dhr >> 16) & 0xFF);
         f.data[7] = (uint8_t)((dhr >> 24) & 0xFF);
         ring_push(r, &f);
-        {
-            uint8_t idx = (can == CAN2) ? 1U : 0U;
-            if (g_rx_cnt[idx] < 0xFFFFu) g_rx_cnt[idx]++;
-        }
         can->RF0R |= CAN_RF0R_RFOM0;
     }
 }
 
 void bsp_can1_rx0_isr(void) { rx0_isr(CAN1, &g_can1); }
 void bsp_can2_rx0_isr(void) { rx0_isr(CAN2, &g_can2); }
-
-uint16_t bsp_can_rx_cnt(uint8_t bus)
-{
-    return g_rx_cnt[(bus == CAN_BUS_2) ? 1U : 0U];
-}
-
-uint16_t bsp_can_tx_drop(uint8_t bus)
-{
-    return g_tx_drop[(bus == CAN_BUS_2) ? 1U : 0U];
-}
-
-uint32_t bsp_can_esr(uint8_t bus)
-{
-    CAN_TypeDef *can = (bus == CAN_BUS_2) ? CAN2 : CAN1;
-    return can->ESR;
-}
 
 uint16_t bsp_can_pending(uint8_t bus)
 {

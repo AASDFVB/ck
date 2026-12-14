@@ -200,38 +200,6 @@ def test_gravity():
     check(all(abs(a - b) < 1e-9 for a, b in zip(tau_off, tau_ref)),
           "leader_q_offset 语义正确")
 
-    # 5) Pinocchio 后端与手写能量法数值等价（多姿态 × 多符号组合）
-    try:
-        import random
-        random.seed(42)
-        cases = [
-            ([1.0] * 7, [0.0] * 7),
-            ([1.0] * 7, off),
-            ([1, -1, 1, 1, 1, 1, -1], off),   # 混合符号
-            ([-1.0] * 7, off),                 # 全反
-        ]
-        max_err = 0.0
-        for signs, offsets in cases:
-            c_energy = gravity_comp.build_gravity_comp(zhubi, signs, 1.0, offsets)
-            c_pin = gravity_comp.build_gravity_comp_pin(zhubi, signs, 1.0, offsets)
-            check(getattr(c_pin, 'backend', '') == 'pinocchio', "后端标记为 pinocchio")
-            for _ in range(6):
-                q = [random.uniform(-1.2, 1.2) for _ in range(7)]
-                e = c_energy(q)
-                p = c_pin(q)
-                max_err = max(max_err, max(abs(a - b) for a, b in zip(e, p)))
-        check(max_err < 1e-9,
-              f"Pinocchio 与能量法等价（max err={max_err:.2e} Nm）")
-
-        # 6) 重力向量可配：重力置零时补偿应为 0
-        c0 = gravity_comp.build_gravity_comp_pin(
-            zhubi, [1.0] * 7, 1.0, [0.0] * 7, gravity=(0.0, 0.0, 0.0))
-        check(all(abs(v) < 1e-12
-                  for v in c0([0.3, -0.5, 0.2, 0.4, -0.1, 0.2, 0.0])),
-              "重力置零后补偿为 0")
-    except ImportError:
-        print("  [skip] 未安装 pinocchio，跳过后端等价性测试")
-
 
 if __name__ == '__main__':
     test_dm_mit()

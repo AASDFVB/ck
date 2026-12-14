@@ -83,14 +83,13 @@ class LeaderTeleop:
         self.gravity_tau = [0.0] * 7
         self.last_gravity_t = 0.0
         if cfg.get('gravity_comp_enable', True):
-            self.gravity_comp = gravity_comp.build_gravity_comp_auto(
+            self.gravity_comp = gravity_comp.build_gravity_comp(
                 cfg['gravity_urdf_path'],
                 cfg.get('leader_urdf_sign'),
                 cfg.get('gravity_scale', 1.0),
                 cfg.get('leader_q_offset', [0.0] * 7),
-                backend=cfg.get('gravity_backend', 'pinocchio'))
-            print(f"[ok] 主臂重力补偿已加载"
-                  f"（{getattr(self.gravity_comp, 'backend', 'energy')} 后端）")
+                tau_signs=cfg.get('leader_tau_sign', None))
+            print("[ok] 主臂重力补偿已加载（能量法，URDF 惯性参数）")
 
         self.follower_q = [0.0] * 7
         self.follower_state = serial_proto.ARM_DISABLED
@@ -139,62 +138,10 @@ class LeaderTeleop:
         print(f"[ok] 从臂串口 {port} 已打开")
 
     def close(self):
-        """安全关闭：主臂必须真正失能（绿灯→红灯）。
-        注意顺序：先静默让队列里残留的 MIT 帧发完，再慢速发 DISABLE——
-        否则残留 MIT 帧会把电机重新激活（实机踩过的坑）。"""
-        if self.bus and self.leader_enabled and not self.dry_run:
-            try:
-                ser = getattr(self.bus, 'ser', None)
-                print("[安全] 停止控制流，静默 0.6s 让残余帧发完…")
-                time.sleep(0.6)
-                # 排空接收缓冲
-                for _ in range(200):
-                    try:
-                        if self.bus.recv(timeout_ms=3) is None:
-                            break
-                    except Exception:
-                        break
-                print("[安全] 发送失能帧…")
-                for _ in range(2):
-                    for i in range(7):
-                        try:
-                            self.bus.send(i + 1, dm_mit.DISABLE_FRAME)
-                            if ser is not None:
-                                ser.flush()
-                        except Exception:
-                            pass
-                        time.sleep(0.1)
-                time.sleep(0.5)
-                # 纯监听验证
-                frames = 0
-                errs = {}
-                t_end = time.time() + 1.0
-                while time.time() < t_end:
-                    try:
-                        r = self.bus.recv(timeout_ms=8)
-                    except Exception:
-                        break
-                    if r is not None:
-                        frames += 1
-                        i = r[0] - 0x11
-                        if 0 <= i < 7:
-                            errs[i] = dm_mit.parse_feedback(r[1])['err']
-                if errs and all(v == 0 for v in errs.values()) and frames < 20:
-                    print(f"[安全] ✅ 主臂已失能（err 全 0，灯应为红色）")
-                else:
-                    print(f"[安全] ⚠️ 失能状态存疑（err={errs}）——请确认电机灯色")
-            except Exception as e:
-                print(f"[安全] ⚠️ 失能过程异常: {e}——请断开主臂 24V")
         if self.bus:
-            try:
-                self.bus.close()
-            except Exception:
-                pass
+            self.bus.close()
         if self.ser:
-            try:
-                self.ser.close()
-            except Exception:
-                pass
+            self.ser.close()
 
     # ---------- 主臂 CAN ----------
     def send_leader_mit(self):

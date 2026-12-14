@@ -95,11 +95,6 @@ bool bsp_can_pop(uint8_t bus, can_frame_t *out)
     return true;
 }
 
-/* ---- CAN 诊断（mock：始终健康） ---- */
-uint16_t bsp_can_rx_cnt(uint8_t bus) { (void)bus; return 100; }
-uint16_t bsp_can_tx_drop(uint8_t bus) { (void)bus; return 0; }
-uint32_t bsp_can_esr(uint8_t bus) { (void)bus; return 0; }
-
 /* ---- 统一字节流（mock） ---- */
 void bsp_stream_rx_push(uint8_t b)
 {

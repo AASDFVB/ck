@@ -94,7 +94,8 @@
       link="base_link" />
     <child
       link="j0_Link" />
-    <axis xyz="0 0 1" />
+    <axis
+      xyz="0 0 -1" />
     <limit
       lower="-3.14"
       upper="3.14"
@@ -151,7 +152,8 @@
       link="j0_Link" />
     <child
       link="j1_Link" />
-    <axis xyz="1 0 0" />
+    <axis
+      xyz="-1 0 0" />
     <limit
       lower="0"
       upper="3.14"
@@ -208,7 +210,8 @@
       link="j1_Link" />
     <child
       link="j2_Link" />
-    <axis xyz="1 0 0" />
+    <axis
+      xyz="-1 0 0" />
     <limit
       lower="-5.235988"
       upper="0.0"
@@ -265,7 +268,8 @@
       link="j2_Link" />
     <child
       link="j3_Link" />
-    <axis xyz="-1 0 0" />
+    <axis
+      xyz="1 0 0" />
     <limit
       lower="-2.168"
       upper="1.920"
@@ -322,7 +326,8 @@
       link="j3_Link" />
     <child
       link="j4_Link" />
-    <axis xyz="0 -1 0" />
+    <axis
+      xyz="0 1 0" />
     <limit
       lower="-3.14"
       upper="1.23"
@@ -379,7 +384,8 @@
       link="j4_Link" />
     <child
       link="j5_Link" />
-    <axis xyz="1 0 0" />
+    <axis
+      xyz="-1 0 0" />
     <limit
       lower="-3.14"
       upper="3.14"
@@ -436,7 +442,8 @@
       link="j5_Link" />
     <child
       link="j6_Link" />
-    <axis xyz="1 0 0" />
+    <axis
+      xyz="-1 0 0" />
     <limit
       lower="-3.14"
       upper="3.14"
