@@ -11,9 +11,9 @@ leader_motor_ids: [1, 2, 3, 4, 5, 6, 7]   # 主臂 7×DM4310 的 CAN ID
 leader_fb_ids: [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17]  # 反馈 ID（=0x10+ID，需在达妙上位机设 Master ID）
 
 # 达妙 MIT 缩放参数（必须与电机内 P_MAX/V_MAX/T_MAX 一致）
-p_max: 12.5
-v_max: 30.0
-t_max: 10.0
+p_max: 12.5664   # DM4340 实测（达妙助手）
+v_max: 10.0     # DM4340 实测
+t_max: 28.0     # DM4340 实测（原 10.0 会让力矩放大 2.8 倍！）
 
 # 主臂 MIT 增益（关节空间，输出端）
 leader_kp: [30, 30, 25, 20, 15, 10, 8]
