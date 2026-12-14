@@ -18,6 +18,7 @@
 """
 import argparse
 import math
+import os
 import select
 import signal
 import sys
@@ -132,12 +133,18 @@ class LeaderTeleop:
             raise RuntimeError(f"未知 can_transport: {transport}")
 
         # 从臂端口：C 板 USB-CDC（自动识别 cafe:4001）或显式路径
-        port = self.cfg.get('follower_port') or \
-            find_usb_serial(0xCAFE, 0x4001) or \
-            find_usb_serial(0x2E88, 0x4603)  # 兜底
+        # ★ 绝不兜底到主臂 USB-CAN（2e88:4603）——两者会争抢同一个 tty，
+        #   导致主臂控制线程崩溃、电机停在错误帧上（曾引发"乱动"）
+        port = self.cfg.get('follower_port') or find_usb_serial(0xCAFE, 0x4001)
         if port is None:
-            raise RuntimeError("未找到 C 板 USB-CDC（cafe:4001），请插上 "
-                               "micro-USB 或在 config.yaml 指定 follower_port")
+            raise RuntimeError(
+                "未找到 C 板 USB-CDC（cafe:4001）。\n"
+                "  请插上 C 板的 micro-USB 数据线，或在 config.yaml 指定 follower_port。\n"
+                "  （不会兜底到主臂 USB-CAN，否则两者争抢同一 tty 会让主臂失控）")
+        # 二次校验：从臂串口不能和主臂 CAN 是同一个设备
+        if os.path.realpath(port) == os.path.realpath(dev):
+            raise RuntimeError(
+                f"从臂串口与主臂 USB-CAN 指向同一设备 {port}，拒绝启动")
         self.ser = pyserial.Serial(port, self.cfg['follower_baud'], timeout=0.0)
         print(f"[ok] 从臂串口 {port} 已打开")
 
