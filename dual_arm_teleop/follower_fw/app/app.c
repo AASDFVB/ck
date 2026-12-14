@@ -26,9 +26,10 @@
 #define CONTROL_DT 0.002f /* 500 Hz（CAN1 四电机总线负载 94%→47%） */
 
 #define STATUS_PERIOD_MS 10u
-#define STATUS_PAYLOAD_LEN 82u
+#define STATUS_PAYLOAD_LEN 96u
 /* 载荷布局：0 state | 1 stop_reason | 2 flags | 3..65 关节×7(9B) |
- * 66..73 CAN1 {rx u16, txdrop u16, esr u32} | 74..81 CAN2 同 */
+ * 66..79 各关节反馈年龄 u16 ms×7 | 80..87 CAN1 {rx,txdrop,esr} |
+ * 88..95 CAN2 同 */
 
 /* ---------------- 全局对象 ---------------- */
 
@@ -44,6 +45,7 @@ static uint32_t g_last_status_ms;
 static uint32_t g_status_dropped;
 static bool g_frozen; /* STOPPED 冻结已执行 */
 static uint8_t g_tick_phase; /* 1kHz tick 的二分相（控制节拍 500Hz） */
+static uint8_t g_enable_retry[NUM_JOINTS]; /* FC 重试计数 */
 
 #define ENABLE_GRACE_MS 100u /* 使能后宽限期：忽略电机 err==0 的过渡帧 */
 #define PROBE_TIMEOUT_MS 120u /* 使能探测：零力矩帧诱导反馈的最长等待 */
@@ -104,6 +106,7 @@ static void enable_queue_tick(void)
                      dm_mit_can_id(g_joints[i].cfg->can_id), data);
         g_joints[i].enabled = true;
         g_enable_ms[i] = bsp_millis();
+        g_enable_retry[i] = 0;
         safety_on_enable(&g_safety, 1u << i);
     }
     g_enable_queue &= (uint8_t)~(1u << i);
@@ -365,12 +368,25 @@ static void control_step(uint32_t now_ms)
     /* STOPPED：冻结一次目标，之后持续以当前位发帧（保持力矩） */
     if (g_safety.state == ARM_STOPPED && !g_frozen) freeze_all();
 
-    /* 电机故障检测：反馈超时 / ERR>=8 / 使能后意外失能（宽限期外 err==0） */
+    /* 电机故障检测：反馈超时 / ERR>=8 / 使能后意外失能（宽限期外 err==0）。
+     * 意外失能先重发 FC 重试（FC 单帧偶发丢失），3 次仍失能才判故障 */
     for (int i = 0; i < NUM_JOINTS; i++) {
         if (!g_joints[i].enabled) continue;
         bool fb_timeout = (now_ms - g_last_fb_ms[i]) > WDT_FEEDBACK_MS;
         bool unexpected_off = g_joints[i].fb.err == 0 &&
                               (now_ms - g_enable_ms[i]) > ENABLE_GRACE_MS;
+        if (unexpected_off && g_enable_retry[i] < 3) {
+            uint8_t data[8];
+            dm_build_enable(data);
+            bsp_can_send(g_joints[i].cfg->can_bus,
+                         dm_mit_can_id(g_joints[i].cfg->can_id), data);
+            g_enable_ms[i] = now_ms; /* 重新计时宽限 */
+            g_enable_retry[i]++;
+            char msg[48];
+            snprintf(msg, sizeof(msg), "FC retry j%d (#%u)", i, g_enable_retry[i]);
+            send_info(msg);
+            continue;
+        }
         if (fb_timeout || g_joints[i].fb.err >= 0x8 || unexpected_off) {
             char msg[96];
             snprintf(msg, sizeof(msg),
@@ -446,9 +462,15 @@ static void build_status(uint8_t payload[STATUS_PAYLOAD_LEN])
         o[8] = (uint8_t)g_joints[i].fb.t_mos;
     }
 
+    /* 各关节反馈年龄（ms，饱和 u16）：看谁先沉默 */
+    for (int i = 0; i < NUM_JOINTS; i++) {
+        uint32_t age = bsp_millis() - g_last_fb_ms[i];
+        sp_put_u16(&payload[66 + i * 2], age > 65535u ? 65535u : (uint16_t)age);
+    }
+
     /* CAN 总线诊断：每条总线 {rx_cnt u16, tx_drop u16, esr u32} */
     for (int b = 0; b < 2; b++) {
-        uint8_t *o = &payload[66 + b * 8];
+        uint8_t *o = &payload[80 + b * 8];
         uint8_t bus = (b == 0) ? CAN_BUS_1 : CAN_BUS_2;
         sp_put_u16(o, bsp_can_rx_cnt(bus));
         sp_put_u16(&o[2], bsp_can_tx_drop(bus));

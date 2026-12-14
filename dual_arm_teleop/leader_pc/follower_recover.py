@@ -79,6 +79,8 @@ def main():
                        5: '填充', 6: 'CRC'}.get(c['lec'], '?')
                 print(f"  {name}: 收{c['rx_cnt']} 丢{c['tx_drop']} "
                       f"TEC={c['tec']} REC={c['rec']} 最后错误={lec}")
+        if latest.get('fb_age'):
+            print(f"  反馈年龄(ms): {latest['fb_age']}")
 
     poll(0.5)
     show("初始:")
