@@ -398,31 +398,23 @@ static void test_app(void)
     mock_push_ticks(1);
     app_poll();
 
-    /* 3. ENABLE 0x7F → ACK + 7 帧 FC（软启动：每 tick 使能 1 个关节） */
+    /* 3. ENABLE 0x7F → ACK + 7 帧 FC */
     payload[0] = 0x7F;
     size_t n = sp_build(pc, CMD_ENABLE, 1, payload, 1);
     mock_uart_tx_clear();
     mock_uart_rx_push(pc, (int)n);
     mock_push_ticks(1);
-    app_poll(); /* ENABLE→队列；同一 tick 已发 j0 的 FC */
+    app_poll();
     CHECK(find_frame(RSP_ACK, &code) && code == SP_OK);
-    for (int t = 0; t < NUM_JOINTS - 1; t++) { /* 再推 6 tick 发齐 j1..j6 */
-        mock_push_ticks(1);
-        app_poll();
-    }
     for (int i = 0; i < NUM_JOINTS; i++) {
         CHECK(count_can_id((uint32_t)(i + 1), d) == 1);
         CHECK(d[7] == 0xFC);
     }
 
-    /* 4. 500Hz 控制帧：位置模式 0x101..0x107，j0 p=0 v=6.0 */
+    /* 4. 1kHz 控制帧：位置模式 0x101..0x107，j0 p=0 v=6.0 */
     mock_can_tx_clear();
-    mock_push_ticks(2); /* 两个 tick 中必有一个相位 0 → 控制帧 */
+    mock_push_ticks(1);
     app_poll();
-    if (g_can_tx_count != NUM_JOINTS) {
-        mock_push_ticks(1);
-        app_poll();
-    }
     CHECK(g_can_tx_count == NUM_JOINTS);
     for (int i = 0; i < NUM_JOINTS; i++) {
         CHECK(count_can_id((uint32_t)(0x101 + i), d) == 1);
@@ -449,10 +441,10 @@ static void test_app(void)
     mock_can_tx_clear();
     mock_push_ticks(1);
     app_poll();
-    /* j0 一步 = 3.0*0.002 = 0.006 rad 关节角 → q_motor = 0.012 + 锚点偏置 */
+    /* j0 一步 = 3.0*0.001 = 0.003 rad 关节角 → q_motor = 0.006 + 锚点偏置 */
     for (int i = 0; i < g_can_tx_count; i++) {
         if (g_can_tx[i].f.can_id == 0x101) {
-            CHECK_NEAR(get_f32_u8(&g_can_tx[i].f.data[0]), 0.012191f, 1e-4);
+            CHECK_NEAR(get_f32_u8(&g_can_tx[i].f.data[0]), 0.006191f, 1e-4);
         }
     }
 
@@ -473,7 +465,7 @@ static void test_app(void)
     app_poll();
     for (int i = 0; i < g_can_tx_count; i++) {
         if (g_can_tx[i].f.can_id == 0x101) {
-            CHECK_NEAR(get_f32_u8(&g_can_tx[i].f.data[0]), 0.012191f, 1e-4);
+            CHECK_NEAR(get_f32_u8(&g_can_tx[i].f.data[0]), 0.006191f, 1e-4);
         }
     }
 
@@ -545,8 +537,7 @@ static void test_app(void)
         CHECK(st[4] == ARM_STOPPED && st[5] == STOP_MOTOR_FAULT);
     }
 
-    /* 9. 全新上电无反馈：ENABLE → 零力矩探测帧 → 注入反馈 → 完成使能
-     * （500Hz 节拍：tick1 相位 0→1 不执行，tick2 相位 1→0 执行） */
+    /* 9. 全新上电无反馈：ENABLE → 零力矩探测帧 → 注入反馈 → 完成使能 */
     mock_reset();
     app_init();
     mock_can_tx_clear();
@@ -555,8 +546,7 @@ static void test_app(void)
     n = sp_build(pc, CMD_ENABLE, 1, payload, 1);
     mock_uart_rx_push(pc, (int)n);
     mock_push_ticks(2);
-    app_poll(); /* tick1：处理 ENABLE，探测启动 */
-    app_poll(); /* tick2：探测帧发送 */
+    app_poll();
     CHECK(!find_frame(RSP_ACK, NULL) && !find_frame(RSP_NACK, NULL));
     for (int i = 0; i < NUM_JOINTS; i++) {
         CHECK(count_can_id((uint32_t)(i + 1), d) >= 1);
@@ -571,15 +561,8 @@ static void test_app(void)
     mock_push_ticks(150);
     mock_uart_tx_clear();
     mock_can_tx_clear();
-    app_poll(); /* tick3：相位 0→1，无探测判定 */
-    app_poll(); /* tick4：相位 1→0，超时判定 → 完成使能 + ACK */
+    app_poll();
     CHECK(find_frame(RSP_ACK, &code) && code == SP_OK);
-    /* 软启动：FC 每 tick 发 1 帧，推进 7 tick 收齐 */
-    mock_can_tx_clear();
-    for (int t = 0; t < NUM_JOINTS; t++) {
-        mock_push_ticks(1);
-        app_poll();
-    }
     {
         int fc = 0;
         for (int k = 0; k < g_can_tx_count; k++)
@@ -596,11 +579,11 @@ static void test_app(void)
     n = sp_build(pc, CMD_ENABLE, 1, payload, 1);
     mock_uart_rx_push(pc, (int)n);
     mock_push_ticks(1);
-    app_poll(); /* ENABLE 处理 → 探测开始（deadline=now+120ms），tick1 相位 0→1 */
+    app_poll(); /* ENABLE 处理 → 探测开始（deadline=now+120ms） */
     mock_advance_time(300);
     mock_push_ticks(300);
     mock_uart_tx_clear();
-    app_poll(); /* tick2 相位 1→0：超时无反馈 → NACK */
+    app_poll(); /* 超时无反馈 → NACK */
     CHECK(find_frame(RSP_NACK, &code) && code == SP_ERR_BAD_PAYLOAD);
 }
 

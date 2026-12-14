@@ -23,7 +23,7 @@
 #include "serial_protocol.h"
 
 #define FW_VERSION_STR "dual_arm_follower v0.1 (C-board, POS-VEL default)"
-#define CONTROL_DT 0.002f /* 500 Hz（CAN1 四电机总线负载 94%→47%） */
+#define CONTROL_DT 0.001f /* 1 kHz */
 
 #define STATUS_PERIOD_MS 10u
 #define STATUS_PAYLOAD_LEN 82u
@@ -43,7 +43,6 @@ static uint8_t g_last_seq;
 static uint32_t g_last_status_ms;
 static uint32_t g_status_dropped;
 static bool g_frozen; /* STOPPED 冻结已执行 */
-static uint8_t g_tick_phase; /* 1kHz tick 的二分相（控制节拍 500Hz） */
 
 #define ENABLE_GRACE_MS 100u /* 使能后宽限期：忽略电机 err==0 的过渡帧 */
 #define PROBE_TIMEOUT_MS 120u /* 使能探测：零力矩帧诱导反馈的最长等待 */
@@ -77,41 +76,24 @@ static void send_info(const char *msg)
     bsp_stream_tx_write(buf, (uint16_t)n);
 }
 
-/* 使能指定关节（已校验反馈新鲜）：进入软启动队列，
- * 每个控制节拍实际使能 1 个关节（避免多电机同时上电的电流冲击） */
-static uint8_t g_enable_queue; /* 待使能关节位掩码 */
-
+/* 使能指定关节（已校验反馈新鲜）；发 FC 帧并把目标锚定为当前实际位置 */
 static void enable_joints(uint8_t mask)
 {
-    g_enable_queue |= mask;
-}
-
-/* 每个控制节拍调用：从队列取 1 个关节发 FC 并锚定 */
-static void enable_queue_tick(void)
-{
-    if (g_enable_queue == 0) return;
     uint8_t data[8];
-    int i;
-    for (i = 0; i < NUM_JOINTS; i++) {
-        if (g_enable_queue & (1u << i)) break;
-    }
-    if (i >= NUM_JOINTS) return;
-    if (!g_joints[i].enabled) {
+    for (int i = 0; i < NUM_JOINTS; i++) {
+        if (!(mask & (1u << i))) continue;
+        if (g_joints[i].enabled) continue;
         g_joints[i].target = g_joints[i].actual; /* 锚定，无跳变 */
         g_joints[i].target_d = g_joints[i].actual;
         dm_build_enable(data);
-        bsp_can_send(g_joints[i].cfg->can_bus,
-                     dm_mit_can_id(g_joints[i].cfg->can_id), data);
+        bsp_can_send(g_joints[i].cfg->can_bus, dm_mit_can_id(g_joints[i].cfg->can_id), data);
         g_joints[i].enabled = true;
         g_enable_ms[i] = bsp_millis();
-        safety_on_enable(&g_safety, 1u << i);
     }
-    g_enable_queue &= (uint8_t)~(1u << i);
 }
 
 static void disable_joints(uint8_t mask)
 {
-    g_enable_queue &= (uint8_t)~mask; /* 取消待使能 */
     uint8_t data[8];
     dm_build_disable(data);
     for (int i = 0; i < NUM_JOINTS; i++) {
@@ -204,6 +186,7 @@ static void handle_frame(void)
         if (all_fresh) {
             /* 已有反馈：直接锚定使能 */
             enable_joints(mask);
+            safety_on_enable(&g_safety, mask);
             send_ack(cmd, seq, SP_OK, false);
             return;
         }
@@ -347,6 +330,7 @@ static void probe_tick(uint32_t now_ms)
     g_probing = false;
     if (all_fresh) {
         enable_joints(g_probe_mask);
+        safety_on_enable(&g_safety, g_probe_mask);
         send_ack(g_pending_cmd, g_pending_seq, SP_OK, false);
     } else {
         g_pending_code = SP_ERR_BAD_PAYLOAD; /* 探测超时：部分电机无反馈 */
@@ -505,7 +489,6 @@ void app_init(void)
     g_frozen = false;
     g_probing = false;
     g_probe_mask = 0;
-    g_tick_phase = 0;
     send_info(FW_VERSION_STR);
 }
 
@@ -520,23 +503,17 @@ void app_poll(void)
         if (sp_feed(&g_parser, b)) handle_frame();
     }
 
-    /* 控制节拍：500Hz（每 2 个 1kHz tick 执行一次）
-     * 原因：CAN1 上 4 电机 @1kHz 总线占用 ~94%，接近饱和，
-     * 反馈帧被低 ID 指令帧挤兑导致电机通信超时自失能；
-     * 降频到 500Hz 负载减半，跟随限速 0.5 rad/s 不受影响 */
+    /* 1 kHz 控制节拍 */
     bool ticked = bsp_tick_poll();
     if (ticked) {
-        enable_queue_tick(); /* 软启动：每 tick 最多使能 1 个关节 */
-    }
-    if (ticked && ((g_tick_phase ^= 1u) == 0u)) {
         control_step(bsp_millis());
     }
 
     /* CAN 反馈（先处理，探测完成判定才能看到本轮的反馈） */
     handle_can_frames();
 
-    /* 使能探测状态机（与控制节拍同频 500Hz） */
-    if (ticked && g_tick_phase == 0u) {
+    /* 使能探测状态机（1kHz：发零力矩帧诱导反馈，超时后完成/拒绝使能） */
+    if (ticked) {
         probe_tick(bsp_millis());
     }
 
