@@ -27,12 +27,13 @@ gravity_backend: pinocchio     # pinocchio（RNEA，默认）| energy（手写�
                                # 两者数值等价，pinocchio 更快且便于扩展动力学
 gravity_scale: 1.0
 gravity_urdf_path: /home/ubuntu-24-04/ck/zhubi_urdf/urdf/v22_4310_urdf.urdf
-leader_urdf_sign: [1, 1, 1, 1, 1, 1, 1]  # 电机正向 vs URDF 关节轴（★实测标定）
-leader_q_offset: [0.0023, 1.3790, -0.1252, -0.1091, 0.1213, -1.1120, -0.5947]
+leader_urdf_sign: [-1, -1, -1, -1, -1, -1, -1]  # 电机正向 vs URDF 关节轴（★实测标定）
+leader_q_offset: [-0.0395, 1.3460, -0.0617, 0.0734, 0.1375, -1.2320, -0.1745]
                                           # 电机设零后 vs URDF 零位的偏移
-                                          # （2026-12-14 重标：q_old + 旧offset）
-                                          # 设零姿态读数 [-0.0811,+1.3533,-0.1864,
-                                          #  -0.3393,+0.1852,-0.3229,-0.1047]
+                                          # （2026-12-14 第二次重标；URDF 轴已翻转
+                                          #  + leader_urdf_sign 全 -1）
+                                          # q_old = [-0.0418,-0.0330,+0.0635,+0.1825,
+                                          #          +0.0162,-0.1200,+0.4202]
 
 # 主臂关节限位（zhubi_urdf，rad）
 leader_limit_lo: [-3.1416, 0.0, -5.2360, -2.1680, -3.1416, -3.1416, -3.1416]
