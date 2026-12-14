@@ -126,7 +126,7 @@ def pack_set_offsets(offsets: list) -> bytes:
 
 
 def parse_status(payload: bytes) -> dict:
-    """解析 STATUS 载荷（66 字节）→ 关节数据字典"""
+    """解析 STATUS 载荷（66 字节基础 + 可选 16 字节 CAN 诊断）→ 关节数据字典"""
     if len(payload) < 66:
         return None
     joints = []
@@ -137,9 +137,24 @@ def parse_status(payload: bytes) -> dict:
         tau = struct.unpack('<h', payload[o + 6:o + 8])[0] * 0.01
         temp = payload[o + 8] if payload[o + 8] < 128 else payload[o + 8] - 256
         joints.append({'pos': pos, 'vel': vel, 'tau': tau, 'temp': temp})
-    return {
+    result = {
         'state': payload[0],
         'stop_reason': payload[1],
         'flags': payload[2],
         'joints': joints,
     }
+    if len(payload) >= 82:
+        can = {}
+        for bi, name in ((0, 'can1'), (1, 'can2')):
+            o = 66 + bi * 8
+            esr = struct.unpack('<I', payload[o + 4:o + 8])[0]
+            can[name] = {
+                'rx_cnt': struct.unpack('<H', payload[o:o + 2])[0],
+                'tx_drop': struct.unpack('<H', payload[o + 2:o + 4])[0],
+                'esr': esr,
+                'tec': (esr >> 16) & 0xFF,   # 发送错误计数
+                'rec': (esr >> 24) & 0xFF,   # 接收错误计数
+                'lec': (esr >> 4) & 0x7,     # 最后错误码（3=ACK错 5=位错 6=填充错）
+            }
+        result['can'] = can
+    return result

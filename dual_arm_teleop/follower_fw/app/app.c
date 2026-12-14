@@ -26,7 +26,9 @@
 #define CONTROL_DT 0.001f /* 1 kHz */
 
 #define STATUS_PERIOD_MS 10u
-#define STATUS_PAYLOAD_LEN 66u
+#define STATUS_PAYLOAD_LEN 82u
+/* 载荷布局：0 state | 1 stop_reason | 2 flags | 3..65 关节×7(9B) |
+ * 66..73 CAN1 {rx u16, txdrop u16, esr u32} | 74..81 CAN2 同 */
 
 /* ---------------- 全局对象 ---------------- */
 
@@ -426,6 +428,15 @@ static void build_status(uint8_t payload[STATUS_PAYLOAD_LEN])
         int16_t tau_i = (tau > 32767.0) ? 32767 : (tau < -32768.0) ? -32768 : (int16_t)tau;
         sp_put_i16(&o[6], tau_i);
         o[8] = (uint8_t)g_joints[i].fb.t_mos;
+    }
+
+    /* CAN 总线诊断：每条总线 {rx_cnt u16, tx_drop u16, esr u32} */
+    for (int b = 0; b < 2; b++) {
+        uint8_t *o = &payload[66 + b * 8];
+        uint8_t bus = (b == 0) ? CAN_BUS_1 : CAN_BUS_2;
+        sp_put_u16(o, bsp_can_rx_cnt(bus));
+        sp_put_u16(&o[2], bsp_can_tx_drop(bus));
+        sp_put_u32(&o[4], bsp_can_esr(bus));
     }
 }
 

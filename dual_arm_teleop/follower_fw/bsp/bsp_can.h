@@ -16,4 +16,9 @@ void bsp_can_init(void);
 void bsp_can1_rx0_isr(void);
 void bsp_can2_rx0_isr(void);
 
+/* 诊断计数器（STATUS 上报用） */
+uint16_t bsp_can_rx_cnt(uint8_t bus);     /* 收到的帧数（饱和） */
+uint16_t bsp_can_tx_drop(uint8_t bus);    /* 邮箱等待超时丢弃数 */
+uint32_t bsp_can_esr(uint8_t bus);        /* ESR：TEC[23:16] REC[31:24] LEC[7:4] */
+
 #endif /* BSP_CAN_H */

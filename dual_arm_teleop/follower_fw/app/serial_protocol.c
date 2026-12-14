@@ -117,3 +117,17 @@ int16_t sp_get_i16(const uint8_t *src)
     memcpy(&v, src, 2);
     return v;
 }
+void sp_put_u16(uint8_t *dst, uint16_t v) { memcpy(dst, &v, 2); }
+uint16_t sp_get_u16(const uint8_t *src)
+{
+    uint16_t v;
+    memcpy(&v, src, 2);
+    return v;
+}
+void sp_put_u32(uint8_t *dst, uint32_t v) { memcpy(dst, &v, 4); }
+uint32_t sp_get_u32(const uint8_t *src)
+{
+    uint32_t v;
+    memcpy(&v, src, 4);
+    return v;
+}
