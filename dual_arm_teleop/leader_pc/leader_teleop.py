@@ -241,7 +241,15 @@ class LeaderTeleop:
                 self.sim_leader(now)
                 self.follower_q = list(self.gate.target)  # 理想从臂
             else:
-                self.drain_can(now)
+                # ★ 主臂 MIT 循环放在最前面、最紧凑（复刻 gravity_check.py）：
+                #   发 7 帧 → 立刻留 2ms 纯收反馈
+                if self.leader_enabled:
+                    self.send_leader_mit()
+                    t_end = time.monotonic() + 0.002
+                    while time.monotonic() < t_end:
+                        self.drain_can(time.monotonic())
+                else:
+                    self.drain_can(now)
                 self.drain_serial()
                 # 主臂反馈超时 → 被动阻尼
                 if self.leader_enabled and now - self.last_leader_fb > 0.2:
@@ -256,17 +264,6 @@ class LeaderTeleop:
                     now - self.last_board_ping >= 0.2:
                 self.last_board_ping = now
                 self.send_follower_cmd(serial_proto.CMD_GET_STATUS)
-
-            # 主臂 MIT 循环（★ 与 gravity_check.py 完全一致：
-            #   每轮发 7 帧 → 等 2ms 收反馈，节奏约 250Hz 但收帧更充分）
-            if self.leader_enabled and not self.dry_run and \
-                    now - self.last_can_t >= 1.0 / cfg['can_loop_hz']:
-                self.last_can_t = now
-                self.send_leader_mit()
-                # 发完 7 帧后留 2ms 纯收反馈（与 gravity_check 的 drain 一致）
-                t_end = time.monotonic() + 0.002
-                while time.monotonic() < t_end:
-                    self.drain_can(time.monotonic())
 
             # 从臂目标下发（100Hz）
             if now - self.last_target_t >= 1.0 / cfg['target_hz']:
