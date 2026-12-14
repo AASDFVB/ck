@@ -22,7 +22,7 @@ import socketcan_raw
 from leader_teleop import find_usb_serial
 
 # ==================== PARAMS（改这里）====================
-RUN_SECONDS = 12.0                          # 运行时长（秒）
+RUN_SECONDS = -1.0                          # 运行时长（秒）；-1=一直运行，Ctrl+C 停止
 
 # ---- 重力补偿 ----
 GRAVITY_COMP_ENABLE = True                  # False = 纯阻尼对照（无补偿）
@@ -31,13 +31,13 @@ GRAVITY_SCALE = 1.0                         # 全局补偿缩放
 URDF_SIGN = [1, 1, 1, 1, 1, 1, 1]            # 位置映射符号（RViz 同向用 +1）
 TAU_SIGN  = [1, 1, 1, 1, 1, 1, 1]      # 力矩输出符号（+1，实测确认）
                                             # ★ 某关节越补越坠 = 它的符号反了
-AXIS_SCALE = [0.0, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各轴独立缩放（1.0=能量法全量）
+AXIS_SCALE = [0.0, 1.2, 3.5, 3.1, 3.5, 0.0, 0.0]  # 各轴独立缩放（1.0=能量法全量）
                                             # （整体补偿对但某轴不够 → 调这里）
 FF_TAU = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各关节附加力矩 N·m
 
 # ---- 控制增益 ----
 KP = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]    # 刚度（>0=主动保持角度，抵抗过零点失稳）
-KD = [0.5, 1.5, 1.2, 0.8, 0.6, 0.4, 0.4]
+KD = [0.5, 1.5, 1.8, 1.3, 0.6, 0.4, 0.4]
 #KD = [None] * 7                             # 阻尼（None=用 config 的 passive_kd）
                                             # 0.0 = 无阻尼（纯补偿，标定用，会晃）
 # =======================================================
@@ -166,13 +166,18 @@ def main():
             bus.send(i + 1, dm_mit.ENABLE_FRAME)
         time.sleep(0.05)
 
-        print(f"\n开始 {RUN_SECONDS:.0f} 秒——观察每个关节是否被托住")
+        if RUN_SECONDS > 0:
+            print(f"\n开始 {RUN_SECONDS:.0f} 秒——观察每个关节是否被托住")
+        else:
+            print("\n开始持续重力补偿——观察每个关节是否被托住")
         print("（不碰它；Ctrl+C 可随时中止，会自动失能）\n")
 
         t0 = time.monotonic()
         last_disp = 0.0
-        while time.monotonic() - t0 < RUN_SECONDS:
+        while True:
             now = time.monotonic()
+            if RUN_SECONDS > 0 and now - t0 >= RUN_SECONDS:
+                break
             if now - last_disp >= 0.25:
                 last_disp = now
                 drift = [q[i] - q0[i] for i in range(n)]
@@ -191,7 +196,10 @@ def main():
         # ---- 结果 ----
         drift = [q[i] - q0[i] for i in range(n)]
         print("\n" + "=" * 64)
-        print(f"{RUN_SECONDS:.0f} 秒后各关节漂移（rad）     判定")
+        if RUN_SECONDS > 0:
+            print(f"{RUN_SECONDS:.0f} 秒后各关节漂移（rad）     判定")
+        else:
+            print("手动停止后各关节漂移（rad）     判定")
         for i, d in enumerate(drift):
             if abs(d) < 0.02:
                 v = "✅ 托住"
