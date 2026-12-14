@@ -146,20 +146,24 @@ class LeaderTeleop:
     # ---------- 主臂 CAN ----------
     def send_leader_mit(self):
         cfg = self.cfg
-        # 重力前馈（100Hz 更新；被动与刚性模式都叠加）
-        if self.gravity_comp is not None and \
-                time.monotonic() - self.last_gravity_t > 0.01:
-            self.last_gravity_t = time.monotonic()
+        # 重力前馈（每帧都重算，与 gravity_check.py 一致）
+        if self.gravity_comp is not None:
             self.gravity_tau = self.gravity_comp(self.leader_q)
         for i in range(7):
             if self.passive:
-                kp, kd, pos = (0.0, cfg['passive_kd'][i], self.leader_q[i])
+                kp, kd = 0.0, cfg['passive_kd'][i]
             else:
-                kp, kd, pos = (cfg['leader_kp'][i], cfg['leader_kd'][i],
-                               self.rigid_target[i])
+                kp, kd = cfg['leader_kp'][i], cfg['leader_kd'][i]
             tau = self.gravity_tau[i] * cfg.get('gravity_axis_scale',
                                                 [1.0] * 7)[i] \
                 + cfg['gravity_ff_tau'][i]
+            tau = max(-8.0, min(8.0, tau))
+            # 与 gravity_check.py 完全一致：参考位置用「当前实际位置」，
+            # 被动模式 kp=0 时该字段无作用，但可避免刚性目标跳变
+            if self.passive:
+                pos = self.leader_q[i]
+            else:
+                pos = self.rigid_target[i]
             frame = dm_mit.build_mit(pos, 0.0, kp, kd, tau,
                                      cfg['p_max'], cfg['v_max'], cfg['t_max'])
             self.bus.send(cfg['leader_motor_ids'][i], frame)
@@ -329,11 +333,18 @@ class LeaderTeleop:
             self.leader_enabled = True
             print("[dry-run] 主臂使能")
             return
+        # ★ 使能前先诱导反馈，读取真实位置（否则 leader_q 停在 0，
+        #   重力补偿按错误位置算，使能瞬间把主臂推偏/竖起来）
+        for _ in range(40):
+            for i in range(7):
+                self.bus.send(self.cfg['leader_motor_ids'][i],
+                              dm_mit.build_mit(0, 0, 0, 0, 0))
+            self.drain_can(time.monotonic())
+            time.sleep(0.005)
         self.send_leader_cmd(dm_mit.ENABLE_FRAME)
-        self.anchor_rigid()
         self.leader_enabled = True
-        self.passive = False
-        print("[ok] 主臂使能：刚性保持当前位姿（p 切被动拖动）")
+        self.passive = True   # 使能后直接被动（kp=0 + 重力补偿），不做刚性保持
+        print("[ok] 主臂使能：被动拖动（kp=0 + 重力补偿；r 切刚性保持）")
 
     def key_leader_disable(self):
         self.leader_enabled = False

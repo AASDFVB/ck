@@ -6,7 +6,7 @@ can_transport: damiao           # damiao（达妙 USB-CAN，默认）| socketcan
 can_device: null                # 留空自动识别达妙 USB-CAN（2e88:4603）；
                                 # socketcan 模式填接口名（如 slcan0）
 can_bitrate: 1000000            # CAN 1Mbps
-can_loop_hz: 500                # MIT 帧发送频率
+can_loop_hz: 200                # MIT 帧发送频率（500→200，避免 USB-CDC 饱和丢反馈）
 leader_motor_ids: [1, 2, 3, 4, 5, 6, 7]   # 主臂 7×DM4310 的 CAN ID
 leader_fb_ids: [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17]  # 反馈 ID（=0x10+ID，需在达妙上位机设 Master ID）
 
