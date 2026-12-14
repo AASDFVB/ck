@@ -29,15 +29,15 @@ GRAVITY_COMP_ENABLE = True                  # False = 纯阻尼对照（无补�
 BACKEND = 'pinocchio'                       # 'pinocchio'(RNEA) | 'energy'(手写)
 GRAVITY_SCALE = 1.0                         # 全局补偿缩放
 URDF_SIGN = [1, 1, 1, 1, 1, 1, 1]            # 位置映射符号（RViz 同向用 +1）
-TAU_SIGN  = [1, 1, 1, 1, 1, 1, 1]      # 力矩输出符号（独立调节，实测为 -1）
+TAU_SIGN  = [1, 1, 1, 1, 1, 1, 1]      # 力矩输出符号（+1，实测确认）
                                             # ★ 某关节越补越坠 = 它的符号反了
-AXIS_SCALE = [1.0, 0.50, 1.0, 1.0, 1.0, 1.0, 1.0]  # 各轴独立缩放
+AXIS_SCALE = [0.0, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各轴独立缩放（1.0=能量法全量）
                                             # （整体补偿对但某轴不够 → 调这里）
 FF_TAU = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各关节附加力矩 N·m
 
 # ---- 控制增益 ----
-KP = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]    # 刚度（0=纯被动；>0=帮托）
-KD = [0.5, 0.5, 0.5, 0.5, 0.4, 0.3, 0.3]
+KP = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]    # 刚度（>0=主动保持角度，抵抗过零点失稳）
+KD = [0.5, 1.5, 1.2, 0.8, 0.6, 0.4, 0.4]
 #KD = [None] * 7                             # 阻尼（None=用 config 的 passive_kd）
                                             # 0.0 = 无阻尼（纯补偿，标定用，会晃）
 # =======================================================
@@ -81,15 +81,17 @@ def main():
     q = [0.0] * n
     fb_ok = [False] * n
 
-    def recv():
-        r = bus.recv(timeout_ms=2)
-        if r is None:
-            return
-        cid, data = r
-        i = cid - 0x11
-        if 0 <= i < n:
-            q[i] = dm_mit.parse_feedback(data)['q'] - offsets[i]
-            fb_ok[i] = True
+    def drain():
+        """非阻塞清空接收缓冲，q 实时更新（修复：原 recv 阻塞 2ms 导致 q 滞后）"""
+        while True:
+            r = bus.recv(timeout_ms=0)
+            if r is None:
+                break
+            cid, data = r
+            i = cid - 0x11
+            if 0 <= i < n:
+                q[i] = dm_mit.parse_feedback(data)['q'] - offsets[i]
+                fb_ok[i] = True
 
     def safe_disable():
         """停止控制流 → 发失能帧 → 纯监听验证是否还在主动回话。
@@ -147,7 +149,7 @@ def main():
                 bus.send(i + 1, dm_mit.build_mit(0, 0, 0, 0, 0))
             t = time.time()
             while time.time() - t < 0.003:
-                recv()
+                drain()
         alive = sum(fb_ok)
         print(f"电机在线 {alive}/7")
         if alive == 0:
@@ -180,10 +182,11 @@ def main():
             for i in range(n):
                 t = tau[i] * AXIS_SCALE[i] + FF_TAU[i]
                 t = max(-8.0, min(8.0, t))
-                bus.send(i + 1, dm_mit.build_mit(q[i], 0.0, KP[i], kd[i], t))
+                # KP 参考启动位置 q0：臂偏离启动角度时回正，抵抗过零点失稳
+                bus.send(i + 1, dm_mit.build_mit(q0[i], 0.0, KP[i], kd[i], t))
             t_end = time.monotonic() + 0.002
             while time.monotonic() < t_end:
-                recv()
+                drain()
 
         # ---- 结果 ----
         drift = [q[i] - q0[i] for i in range(n)]
@@ -193,9 +196,9 @@ def main():
             if abs(d) < 0.02:
                 v = "✅ 托住"
             elif d < 0:
-                v = "⬇️ 下坠（补偿不足）"
+                v = "⬆️ 上飘（补偿过量）"   # q 减小 = 往上（FK 实测）
             else:
-                v = "⬆️ 上飘（补偿过量）"
+                v = "⬇️ 下坠（补偿不足）"   # q 增大 = 往下
             print(f"  j{i}: {d:+8.4f}   {v}")
         print("=" * 64)
         bad = [i for i, d in enumerate(drift) if abs(d) >= 0.02]

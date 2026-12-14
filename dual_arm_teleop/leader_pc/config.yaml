@@ -24,7 +24,7 @@ gravity_ff_tau: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 静态力矩附加偏移�
 # ---- 主臂重力补偿（能量法，URDF 惯性参数；被动/刚性模式都叠加前馈）----
 gravity_comp_enable: true
 gravity_scale: 1.0
-gravity_urdf_path: /home/ubuntu-24-04/ck/zhubi1_2_urdf/urdf/zhubi1_2_urdf.urdf
+gravity_urdf_path: /home/ubuntu-24-04/ck/V3.2_4310_URDF/V3.2_4310_URDF/urdf/V3.2_4310_URDF.urdf
 leader_urdf_sign: [1, 1, 1, 1, 1, 1, 1]  # 位置映射：RViz 同向（★实测）
 leader_tau_sign: [1, 1, 1, 1, 1, 1, 1]  # 力矩输出符号（独立，实测确定）
 leader_q_offset: [-0.0834, -0.0257, -0.0612, -0.2302, 0.0639, 0.7891, 0.4900]

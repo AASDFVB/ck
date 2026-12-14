@@ -27,8 +27,8 @@ def _scale_from_uint(u: int, x_min: float, x_max: float, bits: int) -> float:
 
 
 def build_mit(p: float, v: float, kp: float, kd: float, tau: float,
-              p_max: float = 12.5, v_max: float = 30.0,
-              t_max: float = 10.0) -> bytes:
+              p_max: float = 12.5664, v_max: float = 10.0,
+              t_max: float = 28.0) -> bytes:
     """MIT 控制帧（8 字节）"""
     p_u = _scale_to_uint(p, -p_max, p_max, 16)
     v_u = _scale_to_uint(v, -v_max, v_max, 12)
@@ -46,8 +46,8 @@ def build_mit(p: float, v: float, kp: float, kd: float, tau: float,
     ])
 
 
-def parse_feedback(data: bytes, p_max: float = 12.5, v_max: float = 30.0,
-                   t_max: float = 10.0) -> dict:
+def parse_feedback(data: bytes, p_max: float = 12.5664, v_max: float = 10.0,
+                   t_max: float = 28.0) -> dict:
     """反馈帧解码。返回 q/dq/tau 为减速器输出端物理量。"""
     err = (data[0] >> 4) & 0xF
     p_u = (data[1] << 8) | data[2]

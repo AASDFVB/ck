@@ -7,7 +7,7 @@ Panels:
         - /Global Options1
         - /RobotModel1
       Splitter Ratio: 0.5
-    Tree Height: 138
+    Tree Height: 120
   - Class: rviz_common/Selection
     Name: Selection
   - Class: rviz_common/Tool Properties
@@ -43,14 +43,14 @@ Visualization Manager:
     - Alpha: 1
       Class: rviz_default_plugins/RobotModel
       Collision Enabled: false
-      Description File: ""
-      Description Source: Topic
+      Description File: /tmp/leader_vis_resolved.urdf
+      Description Source: File
       Description Topic:
         Depth: 5
-        Durability Policy: Transient Local
+        Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /robot_description
+        Value: ""
       Enabled: true
       Links:
         All Links Enabled: true
@@ -115,6 +115,12 @@ Visualization Manager:
         All Enabled: true
         base_link:
           Value: true
+        camera_link_vision:
+          Value: true
+        camera_optical_frame:
+          Value: true
+        gimbal_link:
+          Value: true
         j0_Link:
           Value: true
         j1_Link:
@@ -128,6 +134,10 @@ Visualization Manager:
         j5_Link:
           Value: true
         j6_Link:
+          Value: true
+        odom_vision:
+          Value: true
+        odom_vision_rectify:
           Value: true
       Marker Scale: 0.30000001192092896
       Name: TF
@@ -145,13 +155,6 @@ Visualization Manager:
                       j6_Link:
                         {}
       Update Interval: 0
-      Value: true
-    - Class: rviz_default_plugins/Axes
-      Enabled: true
-      Length: 0.30000001192092896
-      Name: OriginAxes
-      Radius: 0.019999999552965164
-      Reference Frame: <Fixed Frame>
       Value: true
   Enabled: true
   Global Options:
@@ -174,7 +177,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 0.9094690084457397
+      Distance: 0.8277567625045776
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -182,25 +185,25 @@ Visualization Manager:
         Value: false
       Focal Point:
         X: 0
-        Y: -0.10000000149011612
-        Z: 0.10000000149011612
+        Y: 0
+        Z: 0
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.09500040113925934
+      Pitch: 0.3853985667228699
       Target Frame: <Fixed Frame>
-      Value: Orbit (rviz)
-      Yaw: 0.8599949479103088
+      Value: Orbit (rviz_default_plugins)
+      Yaw: 0.23039856553077698
     Saved: ~
 Window Geometry:
   Displays:
     collapsed: false
-  Height: 846
+  Height: 800
   Hide Left Dock: false
   Hide Right Dock: false
-  QMainWindow State: 000000ff00000000fd0000000100000000000001c9000002f0fc0200000004fb000000100044006900730070006c006100790073010000003f00000118000000cc00fffffffb0000001200530065006c0065006300740069006f006e010000015d000000870000005d00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007301000001ea000000880000005d00fffffffb0000000a005600690065007700730100000278000000b7000000a900ffffff000002e1000002f000000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  QMainWindow State: 000000ff00000000fd0000000100000000000001c9000002c2fc0200000004fb000000100044006900730070006c006100790073010000003f00000106000000cc00fffffffb0000001200530065006c0065006300740069006f006e010000014b0000007f0000005d00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007301000001d00000007f0000005d00fffffffb0000000a005600690065007700730100000255000000ac000000a900ffffff000002e1000002c200000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Selection:
     collapsed: false
   Tool Properties:
@@ -208,5 +211,5 @@ Window Geometry:
   Views:
     collapsed: false
   Width: 1200
-  X: 173
-  Y: 137
+  X: 518
+  Y: 160

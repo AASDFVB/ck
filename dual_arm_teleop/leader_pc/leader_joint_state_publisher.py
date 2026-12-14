@@ -71,8 +71,8 @@ def main():
 
     rclpy.init()
     node = Node('leader_joint_state_publisher')
-    pub = node.create_publisher(JointState, '/joint_states', 10)
-    node.get_logger().info('发布 /joint_states，频率 %.0f Hz' % args.hz)
+    pub = node.create_publisher(JointState, '/joint_states_real', 10)
+    node.get_logger().info('发布 /joint_states_real，频率 %.0f Hz' % args.hz)
 
     period = 1.0 / args.hz
     last_pub = 0.0
