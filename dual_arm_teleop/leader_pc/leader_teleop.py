@@ -72,6 +72,8 @@ class LeaderTeleop:
         self.leader_enabled = False
         self.passive = False
         self.leader_q = [0.0] * 7
+        self.leader_q0 = [0.0] * 7   # 使能时锚定的起始位姿（MIT 参考位置）
+        self.leader_seen = [False] * 7  # 每个关节是否已收到反馈
         self.leader_dq = [0.0] * 7
         self.leader_err = [0] * 7
         self.leader_temp = [0] * 7
@@ -145,25 +147,25 @@ class LeaderTeleop:
 
     # ---------- 主臂 CAN ----------
     def send_leader_mit(self):
+        """★ 与 gravity_check.py 的控制循环完全一致：
+        - 每帧重算重力补偿
+        - tau = gcomp(q) × AXIS_SCALE + FF_TAU，限幅 ±8
+        - MIT 参考位置用 q0（使能时锚定的起始位姿），kp=0 时无影响
+        - 被动模式 kp=0 + passive_kd；刚性模式 leader_kp/leader_kd
+        """
         cfg = self.cfg
-        # 重力前馈（每帧都重算，与 gravity_check.py 一致）
         if self.gravity_comp is not None:
             self.gravity_tau = self.gravity_comp(self.leader_q)
+        axis_scale = cfg.get('gravity_axis_scale', [1.0] * 7)
         for i in range(7):
             if self.passive:
                 kp, kd = 0.0, cfg['passive_kd'][i]
+                pos = self.leader_q0[i]          # 与 gravity_check 的 q0 一致
             else:
                 kp, kd = cfg['leader_kp'][i], cfg['leader_kd'][i]
-            tau = self.gravity_tau[i] * cfg.get('gravity_axis_scale',
-                                                [1.0] * 7)[i] \
-                + cfg['gravity_ff_tau'][i]
-            tau = max(-8.0, min(8.0, tau))
-            # 与 gravity_check.py 完全一致：参考位置用「当前实际位置」，
-            # 被动模式 kp=0 时该字段无作用，但可避免刚性目标跳变
-            if self.passive:
-                pos = self.leader_q[i]
-            else:
                 pos = self.rigid_target[i]
+            tau = self.gravity_tau[i] * axis_scale[i] + cfg['gravity_ff_tau'][i]
+            tau = max(-8.0, min(8.0, tau))
             frame = dm_mit.build_mit(pos, 0.0, kp, kd, tau,
                                      cfg['p_max'], cfg['v_max'], cfg['t_max'])
             self.bus.send(cfg['leader_motor_ids'][i], frame)
@@ -188,6 +190,7 @@ class LeaderTeleop:
             self.leader_dq[i] = fb['dq']
             self.leader_err[i] = fb['err']
             self.leader_temp[i] = fb['t_mos']
+            self.leader_seen[i] = True
             self.last_leader_fb = now
             if fb['err'] >= dm_mit.ERR_FAULT_MIN:
                 print(f"[!!] 主臂电机 {i} 故障码 0x{fb['err']:X}，"
@@ -254,11 +257,16 @@ class LeaderTeleop:
                 self.last_board_ping = now
                 self.send_follower_cmd(serial_proto.CMD_GET_STATUS)
 
-            # 主臂 MIT 循环
+            # 主臂 MIT 循环（★ 与 gravity_check.py 完全一致：
+            #   每轮发 7 帧 → 等 2ms 收反馈，节奏约 250Hz 但收帧更充分）
             if self.leader_enabled and not self.dry_run and \
                     now - self.last_can_t >= 1.0 / cfg['can_loop_hz']:
                 self.last_can_t = now
                 self.send_leader_mit()
+                # 发完 7 帧后留 2ms 纯收反馈（与 gravity_check 的 drain 一致）
+                t_end = time.monotonic() + 0.002
+                while time.monotonic() < t_end:
+                    self.drain_can(time.monotonic())
 
             # 从臂目标下发（100Hz）
             if now - self.last_target_t >= 1.0 / cfg['target_hz']:
@@ -333,17 +341,34 @@ class LeaderTeleop:
             self.leader_enabled = True
             print("[dry-run] 主臂使能")
             return
-        # ★ 使能前先诱导反馈，读取真实位置（否则 leader_q 停在 0，
-        #   重力补偿按错误位置算，使能瞬间把主臂推偏/竖起来）
-        for _ in range(40):
-            for i in range(7):
+        # ★ 完全复刻 gravity_check.py 的使能流程：
+        #   1) 探测反馈 200 次（每轮发 7 帧零力矩 + 3ms 收），读真实位置
+        #   2) 记录 q0 作为 MIT 参考位置
+        #   3) 发 ENABLE 帧
+        n = 7
+        sent = 0
+        for _ in range(200):
+            for i in range(n):
                 self.bus.send(self.cfg['leader_motor_ids'][i],
                               dm_mit.build_mit(0, 0, 0, 0, 0))
-            self.drain_can(time.monotonic())
-            time.sleep(0.005)
-        self.send_leader_cmd(dm_mit.ENABLE_FRAME)
+            t = time.time()
+            while time.time() - t < 0.003:
+                self.drain_can(time.monotonic())
+            sent += 1
+            if all(v is not None for v in self.leader_seen):
+                break
+        alive = sum(1 for v in self.leader_seen if v)
+        if alive == 0:
+            print("⚠️ 主臂无反馈，检查 24V / CAN 线 / 拔插适配器")
+            return
+        print(f"电机在线 {alive}/7")
+        self.leader_q0 = list(self.leader_q)   # ★ 锚定起始位姿
+        print("起始位姿:", ' '.join(f"{v:+.3f}" for v in self.leader_q0))
+        for i in range(n):
+            self.bus.send(self.cfg['leader_motor_ids'][i], dm_mit.ENABLE_FRAME)
+        time.sleep(0.05)
         self.leader_enabled = True
-        self.passive = True   # 使能后直接被动（kp=0 + 重力补偿），不做刚性保持
+        self.passive = True   # 使能后直接被动（kp=0 + 重力补偿）
         print("[ok] 主臂使能：被动拖动（kp=0 + 重力补偿；r 切刚性保持）")
 
     def key_leader_disable(self):
