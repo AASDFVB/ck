@@ -28,9 +28,9 @@ RUN_SECONDS = 15.0                          # 运行时长（秒）
 # ---- 重力补偿 ----
 GRAVITY_COMP_ENABLE = True                  # False = 纯阻尼对照（无补偿）
 GRAVITY_SCALE = 1.0                         # 全局补偿缩放
-URDF_SIGN = [1, 1, 1, 1, 1, 1, 1]           # 各关节方向符号（+1/-1）
+URDF_SIGN = [1, -1, 1, 1, 1, 1, 1]           # 各关节方向符号（+1/-1）
                                             # ★ 某关节越补越坠 = 它的符号反了
-AXIS_SCALE = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # 各轴独立缩放
+AXIS_SCALE = [0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各轴独立缩放
                                             # （整体补偿对但某轴不够 → 调这里）
 FF_TAU = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各关节附加力矩 N·m
 
@@ -159,10 +159,45 @@ def main():
         print(f"⚠️ 需要调整的关节: {['j' + str(i) for i in bad]}")
         print("   调整方法：改本文件顶部 FF_TAU 对应项（下坠→加正值，上飘→减）")
 
-    # 失能退出
-    for i in range(n):
-        bus.send(i + 1, dm_mit.DISABLE_FRAME)
-    time.sleep(0.1)
+    # ===== 失能退出 =====
+    # 关键：先彻底停止控制流（不再发任何 MIT 帧），再发 DISABLE，
+    # 否则后续 MIT 帧会把电机重新激活
+    print("\n[退出] 停止控制流，发送失能帧……")
+    for _ in range(3):                      # 连发 3 遍，确保送达
+        for i in range(n):
+            bus.send(i + 1, dm_mit.DISABLE_FRAME)
+        time.sleep(0.08)                    # 留出发送时间
+    time.sleep(0.2)
+
+    # 只收不发验证：电机失能有延迟，持续监听直到全部 err=0（最多 3 秒）
+    err = {}
+    t_end = time.time() + 3.0
+    while time.time() < t_end:
+        r = bus.recv(timeout_ms=10)
+        if r is not None:
+            i = r[0] - 0x11
+            if 0 <= i < n:
+                err[i] = dm_mit.parse_feedback(r[1])['err']
+        if len(err) == n and all(v == 0 for v in err.values()):
+            break
+
+    if not err:
+        print("⚠️ 失能后无反馈（适配器静默），状态未知——请自行确认或断电")
+    else:
+        busy = [i for i in range(n) if err.get(i) == 1]
+        faults = [i for i in range(n) if err.get(i, 0) >= 8]
+        if busy:
+            print(f"❌ 仍在使能: {['j' + str(i) for i in busy]}")
+            for _ in range(3):
+                for i in busy:
+                    bus.send(i + 1, dm_mit.DISABLE_FRAME)
+                time.sleep(0.1)
+            print("   已再次尝试失能；若仍难摆动，请断开主臂 24V")
+        else:
+            print(f"✅ 失能已确认（err: {[err.get(i, '?') for i in range(n)]}）")
+        if faults:
+            print(f"⚠️ 故障关节: {['j' + str(i) for i in faults]}")
+
     bus.close()
     print("\n[退出] 主臂已失能——会下垂，请扶住")
     return 0
