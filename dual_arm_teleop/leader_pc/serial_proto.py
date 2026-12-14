@@ -143,14 +143,10 @@ def parse_status(payload: bytes) -> dict:
         'flags': payload[2],
         'joints': joints,
     }
-    if len(payload) >= 96:
-        fb_age = [struct.unpack('<H', payload[66 + i * 2:68 + i * 2])[0]
-                  for i in range(7)]
-        result['fb_age'] = fb_age
     if len(payload) >= 82:
         can = {}
         for bi, name in ((0, 'can1'), (1, 'can2')):
-            o = 80 + bi * 8
+            o = 66 + bi * 8
             esr = struct.unpack('<I', payload[o + 4:o + 8])[0]
             can[name] = {
                 'rx_cnt': struct.unpack('<H', payload[o:o + 2])[0],
