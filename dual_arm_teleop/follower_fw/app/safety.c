@@ -77,11 +77,17 @@ bool safety_tick(safety_t *s, uint32_t now_ms)
         s->state = ARM_HOLD;
     }
 
-    /* 通信丢失：冻结（锁存） */
+    /* 通信丢失：有使能关节 → 冻结锁停；无使能关节 → 直接回 DISABLED
+     * （开机闲置/失联时无危险，无需每次上电都锁停复位） */
     if (s->state != ARM_STOPPED && s->state != ARM_FAULT &&
         (now_ms - s->last_frame_ms) > WDT_COMM_MS) {
-        s->state = ARM_STOPPED;
-        s->stop_reason = STOP_COMM_WATCHDOG;
+        if (s->enabled_mask == 0) {
+            s->state = ARM_DISABLED;
+            s->stop_reason = STOP_NONE;
+        } else {
+            s->state = ARM_STOPPED;
+            s->stop_reason = STOP_COMM_WATCHDOG;
+        }
     }
 
     return s->state == ARM_DISABLED;

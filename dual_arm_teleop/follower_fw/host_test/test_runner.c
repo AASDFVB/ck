@@ -286,7 +286,8 @@ static void test_safety(void)
     CHECK(!safety_tick(&s, 1000 + WDT_TARGET_MS + 1));
     CHECK(s.state == ARM_HOLD);
 
-    /* 通信看门狗：500ms 无帧 → STOPPED */
+    /* 通信看门狗：500ms 无帧 → STOPPED（有使能关节时） */
+    s.enabled_mask = 1;
     CHECK(!safety_tick(&s, 1000 + WDT_COMM_MS + 1));
     CHECK(s.state == ARM_STOPPED && s.stop_reason == STOP_COMM_WATCHDOG);
 
@@ -295,6 +296,13 @@ static void test_safety(void)
     CHECK(s.state == ARM_STOPPED && s.stop_reason == STOP_ESTOP);
     safety_on_reset_stop(&s);
     CHECK(s.state == ARM_HOLD);
+
+    /* 无使能关节：通信丢失直接回 DISABLED，不锁停（开机闲置免复位） */
+    safety_on_disable(&s, 0x7F);
+    CHECK(s.state == ARM_DISABLED);
+    safety_mark_frame(&s, 2000);
+    safety_tick(&s, 2000 + WDT_COMM_MS + 1);
+    CHECK(s.state == ARM_DISABLED && s.stop_reason == STOP_NONE);
 
     /* 电机故障 */
     safety_on_motor_fault(&s);
