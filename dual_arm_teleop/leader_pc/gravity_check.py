@@ -26,10 +26,11 @@ RUN_SECONDS = 5.0                          # 运行时长（秒）
 
 # ---- 重力补偿 ----
 GRAVITY_COMP_ENABLE = True                  # False = 纯阻尼对照（无补偿）
+BACKEND = 'pinocchio'                       # 'pinocchio'(RNEA) | 'energy'(手写)
 GRAVITY_SCALE = 1.0                         # 全局补偿缩放
-URDF_SIGN = [1, -1, 1, 1, 1, 1, 1]           # 各关节方向符号（+1/-1）
+URDF_SIGN = [1, -1, -1, 1, 1, 1, 1]           # 各关节方向符号（+1/-1）
                                             # ★ 某关节越补越坠 = 它的符号反了
-AXIS_SCALE = [0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各轴独立缩放
+AXIS_SCALE = [0.0, 0.4, 0.1, 0.0, 0.0, 0.0, 0.0]  # 各轴独立缩放
                                             # （整体补偿对但某轴不够 → 调这里）
 FF_TAU = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 各关节附加力矩 N·m
 
@@ -54,9 +55,10 @@ def main():
 
     gcomp = None
     if GRAVITY_COMP_ENABLE:
-        gcomp = gravity_comp.build_gravity_comp(
-            cfg['gravity_urdf_path'], URDF_SIGN, GRAVITY_SCALE, offsets)
-        print("[ok] 重力补偿已加载")
+        gcomp = gravity_comp.build_gravity_comp_auto(
+            cfg['gravity_urdf_path'], URDF_SIGN, GRAVITY_SCALE, offsets,
+            backend=BACKEND)
+        print(f"[ok] 重力补偿已加载（{getattr(gcomp, 'backend', 'energy')} 后端）")
     else:
         print("[ok] 纯阻尼模式（无重力补偿）")
     print(f"    GRAVITY_SCALE={GRAVITY_SCALE}")

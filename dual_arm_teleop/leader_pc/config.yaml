@@ -23,6 +23,8 @@ gravity_ff_tau: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 静态力矩附加偏移�
 
 # ---- 主臂重力补偿（能量法，URDF 惯性参数；被动/刚性模式都叠加前馈）----
 gravity_comp_enable: true
+gravity_backend: pinocchio     # pinocchio（RNEA，默认）| energy（手写能量法）
+                               # 两者数值等价，pinocchio 更快且便于扩展动力学
 gravity_scale: 1.0
 gravity_urdf_path: /home/ubuntu-24-04/ck/zhubi_urdf/urdf/v22_4310_urdf.urdf
 leader_urdf_sign: [1, 1, 1, 1, 1, 1, 1]  # 电机正向 vs URDF 关节轴（★实测标定）

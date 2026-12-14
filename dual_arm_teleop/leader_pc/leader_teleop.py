@@ -83,12 +83,14 @@ class LeaderTeleop:
         self.gravity_tau = [0.0] * 7
         self.last_gravity_t = 0.0
         if cfg.get('gravity_comp_enable', True):
-            self.gravity_comp = gravity_comp.build_gravity_comp(
+            self.gravity_comp = gravity_comp.build_gravity_comp_auto(
                 cfg['gravity_urdf_path'],
                 cfg.get('leader_urdf_sign'),
                 cfg.get('gravity_scale', 1.0),
-                cfg.get('leader_q_offset', [0.0] * 7))
-            print("[ok] 主臂重力补偿已加载（能量法，URDF 惯性参数）")
+                cfg.get('leader_q_offset', [0.0] * 7),
+                backend=cfg.get('gravity_backend', 'pinocchio'))
+            print(f"[ok] 主臂重力补偿已加载"
+                  f"（{getattr(self.gravity_comp, 'backend', 'energy')} 后端）")
 
         self.follower_q = [0.0] * 7
         self.follower_state = serial_proto.ARM_DISABLED

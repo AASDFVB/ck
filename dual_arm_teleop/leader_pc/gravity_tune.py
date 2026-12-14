@@ -70,8 +70,9 @@ class GravityTuner:
         self.kd_base = list(cfg.get('passive_kd', [0.5] * self.n))
         self.gcomp = None
         if self.comp_on:
-            self.gcomp = gravity_comp.build_gravity_comp(
-                cfg['gravity_urdf_path'], self.signs, self.scale, self.offsets)
+            self.gcomp = gravity_comp.build_gravity_comp_auto(
+                cfg['gravity_urdf_path'], self.signs, self.scale, self.offsets,
+                backend=cfg.get('gravity_backend', 'pinocchio'))
 
     # ---------- 硬件 ----------
     def open(self):
@@ -243,7 +244,7 @@ class GravityTuner:
 
     def rebuild(self):
         if self.comp_on:
-            self.gcomp = gravity_comp.build_gravity_comp(
+            self.gcomp = gravity_comp.build_gravity_comp_auto(
                 self.cfg['gravity_urdf_path'], self.signs, self.scale, self.offsets)
 
     def print_config(self):
