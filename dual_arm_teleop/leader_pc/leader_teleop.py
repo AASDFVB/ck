@@ -157,7 +157,9 @@ class LeaderTeleop:
             else:
                 kp, kd, pos = (cfg['leader_kp'][i], cfg['leader_kd'][i],
                                self.rigid_target[i])
-            tau = self.gravity_tau[i] + cfg['gravity_ff_tau'][i]
+            tau = self.gravity_tau[i] * cfg.get('gravity_axis_scale',
+                                                [1.0] * 7)[i] \
+                + cfg['gravity_ff_tau'][i]
             frame = dm_mit.build_mit(pos, 0.0, kp, kd, tau,
                                      cfg['p_max'], cfg['v_max'], cfg['t_max'])
             self.bus.send(cfg['leader_motor_ids'][i], frame)
