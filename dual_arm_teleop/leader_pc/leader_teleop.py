@@ -22,6 +22,7 @@ import select
 import signal
 import sys
 import termios
+import threading
 import time
 import tty
 
@@ -72,6 +73,7 @@ class LeaderTeleop:
         self.leader_enabled = False
         self.passive = False
         self.leader_q = [0.0] * 7
+        self._lock = threading.RLock()   # 保护 leader_q/leader_err（双线程访问）
         self.leader_q0 = [0.0] * 7   # 使能时锚定的起始位姿（MIT 参考位置）
         self.leader_seen = [False] * 7  # 每个关节是否已收到反馈
         self.leader_dq = [0.0] * 7
@@ -154,8 +156,10 @@ class LeaderTeleop:
         - 被动模式 kp=0 + passive_kd；刚性模式 leader_kp/leader_kd
         """
         cfg = self.cfg
+        with self._lock:
+            q_now = list(self.leader_q)
         if self.gravity_comp is not None:
-            self.gravity_tau = self.gravity_comp(self.leader_q)
+            self.gravity_tau = self.gravity_comp(q_now)
         axis_scale = cfg.get('gravity_axis_scale', [1.0] * 7)
         for i in range(7):
             if self.passive:
@@ -186,12 +190,13 @@ class LeaderTeleop:
                 continue
             fb = dm_mit.parse_feedback(data, self.cfg['p_max'],
                                        self.cfg['v_max'], self.cfg['t_max'])
-            self.leader_q[i] = fb['q']
-            self.leader_dq[i] = fb['dq']
-            self.leader_err[i] = fb['err']
-            self.leader_temp[i] = fb['t_mos']
-            self.leader_seen[i] = True
-            self.last_leader_fb = now
+            with self._lock:
+                self.leader_q[i] = fb['q']
+                self.leader_dq[i] = fb['dq']
+                self.leader_err[i] = fb['err']
+                self.leader_temp[i] = fb['t_mos']
+                self.leader_seen[i] = True
+                self.last_leader_fb = now
             if fb['err'] >= dm_mit.ERR_FAULT_MIN:
                 print(f"[!!] 主臂电机 {i} 故障码 0x{fb['err']:X}，"
                       f"切换被动阻尼 + 从臂急停")
@@ -231,9 +236,29 @@ class LeaderTeleop:
                 elif cmd == serial_proto.RSP_INFO:
                     print(f"[info] {payload.decode(errors='replace')}")
 
+    # ---------- 主臂控制线程（独占，非阻塞） ----------
+    def leader_loop(self):
+        """★ 独立线程持续跑主臂 MIT 控制，不受串口/键盘/显示阻塞影响。
+        节奏与 gravity_check.py 完全一致：发 7 帧 → 留 2ms 收反馈。"""
+        while self.running:
+            if not self.leader_enabled or self.dry_run:
+                time.sleep(0.001)
+                continue
+            self.send_leader_mit()
+            t_end = time.monotonic() + 0.002
+            while time.monotonic() < t_end:
+                self.drain_can(time.monotonic())
+
     # ---------- 主循环 ----------
     def control_loop(self):
         cfg = self.cfg
+        # ★ 启动主臂控制线程（独占 CAN 发送/接收）
+        if not self.dry_run:
+            self.leader_thread = threading.Thread(
+                target=self.leader_loop, daemon=True, name='leader-can')
+            self.leader_thread.start()
+            print("[ok] 主臂控制线程已启动（独立于串口/键盘，非阻塞）")
+
         while self.running:
             now = time.monotonic()
 
@@ -241,15 +266,6 @@ class LeaderTeleop:
                 self.sim_leader(now)
                 self.follower_q = list(self.gate.target)  # 理想从臂
             else:
-                # ★ 主臂 MIT 循环放在最前面、最紧凑（复刻 gravity_check.py）：
-                #   发 7 帧 → 立刻留 2ms 纯收反馈
-                if self.leader_enabled:
-                    self.send_leader_mit()
-                    t_end = time.monotonic() + 0.002
-                    while time.monotonic() < t_end:
-                        self.drain_can(time.monotonic())
-                else:
-                    self.drain_can(now)
                 self.drain_serial()
                 # 主臂反馈超时 → 被动阻尼
                 if self.leader_enabled and now - self.last_leader_fb > 0.2:
