@@ -155,10 +155,10 @@
     <axis
       xyz="1 0 0" />
     <limit
-      lower="-3.14"
-      upper="3.14"
+      lower="-4.712"
+      upper="0"
       effort="100"
-      velocity="1" />
+      velocity="1"/>
   </joint>
   <link
     name="j2_Link">
