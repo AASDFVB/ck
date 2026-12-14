@@ -1,0 +1,59 @@
+# 主臂 PC 端配置 —— 第 2 步（主臂 MIT 直控 + 镜像映射 + 从臂目标下发）
+# ★ 实机使用前必须核对本文件的每一项 ★
+
+# ---------------- 主臂 CAN ----------------
+can_transport: damiao           # damiao（达妙 USB-CAN，默认）| socketcan
+can_device: null                # 留空自动识别达妙 USB-CAN（2e88:4603）；
+                                # socketcan 模式填接口名（如 slcan0）
+can_bitrate: 1000000            # CAN 1Mbps
+can_loop_hz: 500                # MIT 帧发送频率
+leader_motor_ids: [1, 2, 3, 4, 5, 6, 7]   # 主臂 7×DM4310 的 CAN ID
+leader_fb_ids: [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17]  # 反馈 ID（=0x10+ID，需在达妙上位机设 Master ID）
+
+# 达妙 MIT 缩放参数（必须与电机内 P_MAX/V_MAX/T_MAX 一致）
+p_max: 12.5
+v_max: 30.0
+t_max: 10.0
+
+# 主臂 MIT 增益（关节空间，输出端）
+leader_kp: [30, 30, 25, 20, 15, 10, 8]
+leader_kd: [1.0, 1.0, 0.8, 0.6, 0.5, 0.4, 0.3]
+passive_kd: [0.8, 0.8, 0.6, 0.5, 0.4, 0.3, 0.25]  # 被动拖动模式（kp=0）的阻尼
+gravity_ff_tau: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 静态力矩附加偏移（标定微调用）
+
+# ---- 主臂重力补偿（能量法，URDF 惯性参数；被动/刚性模式都叠加前馈）----
+gravity_comp_enable: true
+gravity_scale: 1.0
+gravity_urdf_path: /home/ubuntu-24-04/ck/zhubi_urdf/urdf/v22_4310_urdf.urdf
+leader_urdf_sign: [1, 1, 1, 1, 1, 1, 1]  # 电机正向 vs URDF 关节轴（★实测标定）
+leader_q_offset: [0.0834, 0.0257, 0.0612, 0.2302, -0.0639, -0.7891, -0.4900]
+                                          # 电机设零后 vs URDF 零位的偏移
+                                          # （2026-12-13 leader_set_zero.py 输出）
+
+# 主臂关节限位（zhubi_urdf，rad）
+leader_limit_lo: [-3.1416, 0.0, -5.2360, -2.1680, -3.1416, -3.1416, -3.1416]
+leader_limit_hi: [ 3.1416, 3.1416, 0.0, 1.9200, 1.2300, 3.1416, 3.1416]
+
+# ---------------- 从臂通信（C 板） ----------------
+follower_port: null             # 留空自动识别 C 板 USB-CDC（cafe:4001）；也可写死 /dev/ttyACMx
+follower_baud: 115200
+target_hz: 100                  # SET_TARGET 下发频率
+
+# ---------------- 镜像映射（符号表） ----------------
+# 由两臂 URDF 关节轴推导（M=diag(1,-1,1) 共轭契约）：
+#   zhubi: j0(0,0,-1) j1(-1,0,0) j2(-1,0,0) j3(1,0,0) j4(0,1,0) j5(-1,0,0) j6(-1,0,0)
+#   congbi: j0(0,0,1)  j1(1,0,0)  j2(1,0,0)  j3(1,0,0)  j4(0,-1,0) j5(-1,0,0) j6(待确认)
+# ★ j6 轴在从臂 URDF 中不存在（新关节），默认 -1，实机标定！
+mirror_sign: [-1, -1, -1, 1, 1, 1, -1]
+mirror_offset: [0.0, 0.0030, -0.0010, 0.0020, 0.0, 0.0, 0.0]   # 机械零位偏差
+                                          # （2026-12-14 首次联调实测残差 ≤3mrad，已写入）
+
+# ---------------- 从臂目标安全门（FollowerGate） ----------------
+follower_limit_lo: [-3.1416, -3.1416, -3.1416, -3.1416, -3.1416, -3.1416, -3.1416]
+follower_limit_hi: [ 3.1416,  3.1416,  3.1416,  3.1416,  3.1416,  3.1416,  3.1416]
+align_velocity: 0.15            # 对齐阶段速度 rad/s
+align_tolerance: 0.03           # 对齐完成判据 rad
+max_velocity: 0.5               # 稳态跟随速度上限 rad/s（首次实机建议 0.3）
+max_step: 0.005                 # 每个下发周期位置步长硬上限 rad
+watchdog_timeout: 0.3           # 主臂状态过期 → HOLD（s）
+start_enabled: false            # 永不自动使能跟随

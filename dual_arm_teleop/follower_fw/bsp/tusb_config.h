@@ -1,0 +1,27 @@
+/*
+ * TinyUSB 配置（0.17.0）：单 CDC 虚拟串口，设备模式全速，无 OS。
+ */
+#ifndef TUSB_CONFIG_H
+#define TUSB_CONFIG_H
+
+#define CFG_TUSB_RHPORT0_MODE (OPT_MODE_DEVICE | OPT_MODE_FULL_SPEED)
+#define CFG_TUSB_MCU OPT_MCU_STM32F4
+#define CFG_TUSB_OS OPT_OS_NONE
+
+#define CFG_TUH_ENABLED 0
+#define CFG_TUD_ENABLED 1
+
+#define CFG_TUD_ENDPOINT0_SIZE 64
+
+/* CDC 虚拟串口 */
+#define CFG_TUD_CDC 1
+#define CFG_TUD_CDC_RX_BUFSIZE 256
+#define CFG_TUD_CDC_TX_BUFSIZE 256
+
+/* 内存对齐（Cortex-M4） */
+#define CFG_TUSB_MEM_SECTION
+#define CFG_TUSB_MEM_ALIGN TU_ATTR_ALIGNED(4)
+
+#define CFG_TUSB_DEBUG 0
+
+#endif /* TUSB_CONFIG_H */

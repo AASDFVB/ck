@@ -1,0 +1,23 @@
+# 第三方仓库（无许可证，不上传）
+/openarm-cross-side-teleop-main/
+
+# 构建产物
+**/build/
+**/__pycache__/
+*.pyc
+*.elf
+*.bin
+*.hex
+*.map
+*.o
+*.d
+host_test/test_runner
+
+# 日志与临时文件
+*.log
+*.txt.bak
+
+# 双臂 STL 可视化网格（共约 79MB）：核心功能不依赖，
+# 受网络限制单独推送（命令见 docs/05 §11）
+congbi_urdf/meshes/
+zhubi_urdf/meshes/
