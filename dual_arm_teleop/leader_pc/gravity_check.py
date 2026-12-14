@@ -160,13 +160,16 @@ def main():
         print("   调整方法：改本文件顶部 FF_TAU 对应项（下坠→加正值，上飘→减）")
 
     # ===== 失能退出 =====
-    # 关键：先彻底停止控制流（不再发任何 MIT 帧），再发 DISABLE，
-    # 否则后续 MIT 帧会把电机重新激活
+    # 关键 1：先彻底停止控制流（不再发 MIT 帧），否则会被重新激活
+    # 关键 2：每帧发完 flush 串口，确保真正送出（write 是异步的）
     print("\n[退出] 停止控制流，发送失能帧……")
-    for _ in range(3):                      # 连发 3 遍，确保送达
+    ser = getattr(bus, 'ser', None)
+    for _ in range(3):
         for i in range(n):
             bus.send(i + 1, dm_mit.DISABLE_FRAME)
-        time.sleep(0.08)                    # 留出发送时间
+        if ser is not None:
+            ser.flush()                     # ← 确保真正写出
+        time.sleep(0.15)
     time.sleep(0.2)
 
     # 只收不发验证：电机失能有延迟，持续监听直到全部 err=0（最多 3 秒）
