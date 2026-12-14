@@ -17,7 +17,7 @@ host_test/test_runner
 *.log
 *.txt.bak
 
-# 双臂 STL 可视化网格（共约 79MB）：核心功能不依赖，
-# 受网络限制单独推送（命令见 docs/05 §11）
+# 双臂 STL 可视化网格（共约 79MB）：已用 git add -f 纳入版本控制
+# （.gitignore 仅防止常规 add 误包含；网格更新时用 git add -f 添加）
 congbi_urdf/meshes/
 zhubi_urdf/meshes/
